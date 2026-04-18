@@ -1,0 +1,69 @@
+(function () {
+  var modules = {
+    36: function (module, exports) {
+      exports.sendObjectBeacon = function (url, data, callback, useBeacon, customUrl) {
+        if (useBeacon === undefined) useBeacon = false;
+        if (customUrl === undefined) customUrl = null;
+
+        var endpoint = customUrl || "/cdn-cgi/rum?" + url;
+        var canUseBeacon = true;
+
+        try {
+          var match = navigator.userAgent.match(/Chrome\/([0-9]+)/);
+          if (match && parseInt(match[1]) < 81) {
+            canUseBeacon = false;
+          }
+        } catch (e) {}
+
+        var payload = JSON.stringify(data);
+
+        if (navigator.sendBeacon && canUseBeacon && useBeacon) {
+          data.st = 1;
+          navigator.sendBeacon(endpoint, new Blob([payload], {
+            type: "application/json"
+          }));
+        } else {
+          data.st = 2;
+          var xhr = new XMLHttpRequest();
+
+          if (callback) {
+            xhr.onreadystatechange = function () {
+              if (xhr.readyState === 4 && xhr.status === 204) {
+                callback();
+              }
+            };
+          }
+
+          xhr.open("POST", endpoint, true);
+          xhr.setRequestHeader("content-type", "application/json");
+          xhr.send(payload);
+        }
+      };
+    }
+  };
+
+  function require(id) {
+    var module = { exports: {} };
+    modules[id](module, module.exports);
+    return module.exports;
+  }
+
+  var beacon = require(36);
+
+  function collectData() {
+    return {
+      url: location.href,
+      time: Date.now(),
+      userAgent: navigator.userAgent
+    };
+  }
+
+  function send() {
+    var data = collectData();
+    beacon.sendObjectBeacon("", data);
+  }
+
+  window.addEventListener("load", function () {
+    setTimeout(send, 0);
+  });
+})();
